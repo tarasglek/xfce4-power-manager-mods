@@ -25,7 +25,13 @@ if compgen -G "$PATCH_ROOT/*.patch" > /dev/null; then
     cp "$patch" "debian/patches/$base"
     echo "$base" >> debian/patches/series
   done
+  set +e
   quilt push -a
+  quilt_status=$?
+  set -e
+  if [ "$quilt_status" -gt 2 ]; then
+    exit "$quilt_status"
+  fi
 fi
 
 export DEBEMAIL="taras@local"
