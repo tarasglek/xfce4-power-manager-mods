@@ -7,7 +7,7 @@ PKG=${1:-xfce4-power-manager}
 VERSION=${2:-4.20.0-1}
 
 docker build -t "$IMAGE" "$ROOT"
-docker run --rm -it \
+docker run --rm \
   -v "$ROOT":/work \
   -w /work \
   "$IMAGE" \
