@@ -54,7 +54,7 @@
 1. Add a helper that fetches the configured command.
 2. Trim/ignore empty command.
 3. Execute non-empty command via shell.
-4. Log before execution with the Taras build stamp.
+4. Log the exact command before execution with the Taras build stamp.
 5. On failure, log warning and continue.
 6. Commit.
 
