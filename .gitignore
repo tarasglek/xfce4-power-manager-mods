@@ -1,0 +1,8 @@
+out/
+src/
+*.deb
+*.buildinfo
+*.changes
+*.dsc
+*.tar.*
+*.debian.tar.*
