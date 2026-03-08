@@ -157,6 +157,24 @@
      case XFPM_DO_SHUTDOWN:
        xfpm_manager_shutdown (manager);
        break;
+@@ -343,7 +346,7 @@
+     if (action == LID_TRIGGER_DPMS)
+     {
+       if (manager->priv->dpms != NULL)
+-        xfpm_dpms_set_mode (manager->priv->dpms, XFPM_DPMS_MODE_OFF);
++        xfpm_dpms_set_mode_with_power (manager->priv->dpms, manager->priv->power, XFPM_DPMS_MODE_OFF);
+     }
+     else if (action == LID_TRIGGER_LOCK_SCREEN)
+     {
+@@ -355,7 +358,7 @@
+                                   "be locked."));
+       }
+       else if (manager->priv->dpms != NULL)
+-        xfpm_dpms_set_mode (manager->priv->dpms, XFPM_DPMS_MODE_OFF);
++        xfpm_dpms_set_mode_with_power (manager->priv->dpms, manager->priv->power, XFPM_DPMS_MODE_OFF);
+     }
+     else if (action == LID_TRIGGER_SHUTDOWN)
+     {
 @@ -369,6 +372,7 @@
          case LID_TRIGGER_SUSPEND: request = XFPM_DO_SUSPEND; break;
          case LID_TRIGGER_HIBERNATE: request = XFPM_DO_HIBERNATE; break;
@@ -180,7 +198,62 @@
  static void
  xfpm_power_finalize (GObject *object);
  
-@@ -377,6 +383,23 @@
+@@ -252,6 +258,45 @@
+                                  XFPM_NOTIFY_CRITICAL);
+ }
+ 
++void
++xfpm_power_run_pre_blank_command (XfpmPower *power)
++{
++  GError *error = NULL;
++  gchar *command = NULL;
++  gchar *trimmed = NULL;
++  gint status = 0;
++
++  g_return_if_fail (XFPM_IS_POWER (power));
++
++  g_object_get (G_OBJECT (power->priv->conf),
++                PRE_BLANK_COMMAND, &command,
++                NULL);
++
++  if (command == NULL)
++    return;
++
++  trimmed = g_strdup (command);
++  g_strstrip (trimmed);
++  if (*trimmed == '\0')
++  {
++    g_free (trimmed);
++    g_free (command);
++    return;
++  }
++
++  g_message ("Taras version: %s executing pre-blank command: %s", TARAS_VERSION_PREFIX, trimmed);
++
++  if (!g_spawn_command_line_sync (trimmed, NULL, NULL, &status, &error)
++      || !g_spawn_check_wait_status (status, &error))
++  {
++    g_warning ("Failed to execute pre-blank command '%s': %s", trimmed, error->message);
++    g_clear_error (&error);
++  }
++
++  g_free (trimmed);
++  g_free (command);
++}
++
+ static void
+ xfpm_power_sleep (XfpmPower *power,
+                   const gchar *sleep_time,
+@@ -281,6 +326,8 @@
+       return;
+   }
+ 
++  xfpm_power_run_pre_blank_command (power);
++
+   g_signal_emit (G_OBJECT (power), signals[SLEEPING], 0);
+ 
+   /* Get the current brightness level so we can use it after we suspend */
+@@ -377,6 +424,23 @@
      if (error != NULL && xfpm_suspend_try_action (XFPM_HYBRID_SLEEP))
        g_clear_error (&error);
    }
@@ -204,7 +277,7 @@
    else
    {
      g_warn_if_reached ();
-@@ -670,6 +693,8 @@
+@@ -670,6 +734,8 @@
      xfpm_power_sleep (power, "Hibernate", TRUE);
    else if (req == XFPM_DO_HYBRID_SLEEP)
      xfpm_power_sleep (power, "HybridSleep", TRUE);
@@ -213,7 +286,7 @@
    else if (req == XFPM_DO_SHUTDOWN)
      g_signal_emit (G_OBJECT (power), signals[SHUTDOWN], 0);
    else
-@@ -1280,6 +1305,13 @@
+@@ -1280,6 +1346,13 @@
    xfpm_power_sleep (power, "HybridSleep", force);
  }
  
@@ -229,13 +302,15 @@
  {
 --- a/src/xfpm-power.h
 +++ b/src/xfpm-power.h
-@@ -70,6 +70,9 @@
+@@ -70,6 +70,11 @@
  void
  xfpm_power_hybrid_sleep (XfpmPower *power,
                           gboolean force);
 +void
 +xfpm_power_suspend_then_hibernate (XfpmPower *power,
 +                                   gboolean force);
++void
++xfpm_power_run_pre_blank_command (XfpmPower *power);
  gboolean
  xfpm_power_has_battery (XfpmPower *power);
  gboolean
@@ -307,3 +382,67 @@
     * XfpmXfconf::show-panel-label
     **/
    g_object_class_install_property (object_class,
+--- a/src/xfpm-dpms.h
++++ b/src/xfpm-dpms.h
+@@ -22,6 +22,8 @@
+ #ifndef __XFPM_DPMS_H__
+ #define __XFPM_DPMS_H__
+ 
++#include "xfpm-power.h"
++
+ #include <glib-object.h>
+ 
+ G_BEGIN_DECLS
+@@ -63,6 +65,10 @@
+ void
+ xfpm_dpms_set_mode (XfpmDpms *dpms,
+                     XfpmDpmsMode mode);
++void
++xfpm_dpms_set_mode_with_power (XfpmDpms *dpms,
++                               XfpmPower *power,
++                               XfpmDpmsMode mode);
+ 
+ G_END_DECLS
+ 
+--- a/src/xfpm-dpms.c
++++ b/src/xfpm-dpms.c
+@@ -218,3 +218,16 @@
+   g_return_if_fail (XFPM_IS_DPMS (dpms));
+   XFPM_DPMS_GET_CLASS (dpms)->set_mode (dpms, mode);
+ }
++
++void
++xfpm_dpms_set_mode_with_power (XfpmDpms *dpms,
++                               XfpmPower *power,
++                               XfpmDpmsMode mode)
++{
++  g_return_if_fail (XFPM_IS_DPMS (dpms));
++
++  if (mode == XFPM_DPMS_MODE_OFF && power != NULL)
++    xfpm_power_run_pre_blank_command (power);
++
++  XFPM_DPMS_GET_CLASS (dpms)->set_mode (dpms, mode);
++}
+--- a/src/xfpm-dpms-wayland.c
++++ b/src/xfpm-dpms-wayland.c
+@@ -24,6 +24,7 @@
+ 
+ #include "xfpm-dpms-wayland.h"
+ #include "xfpm-idle.h"
++#include "xfpm-power.h"
+ 
+ #include "common/xfpm-debug.h"
+ #include "protocols/wlr-output-power-management-unstable-v1-client.h"
+@@ -122,7 +123,11 @@
+                     XfpmDpmsWayland *dpms)
+ {
+   if (id == XFPM_ALARM_ID_DPMS)
+-    xfpm_dpms_wayland_set_mode (XFPM_DPMS (dpms), XFPM_DPMS_MODE_OFF);
++  {
++    XfpmPower *power = xfpm_power_get ();
++    xfpm_dpms_set_mode_with_power (XFPM_DPMS (dpms), power, XFPM_DPMS_MODE_OFF);
++    g_object_unref (power);
++  }
+ }
+ 
+ static void
