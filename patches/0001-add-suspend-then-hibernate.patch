@@ -34,6 +34,17 @@
  	{ LID_TRIGGER_SHUTDOWN, "LID_TRIGGER_SHUTDOWN", "lid-trigger-shutdown" },
  	{ N_LID_TRIGGERS, "N_LID_TRIGGERS", "n-lid-triggers" },
  	{ 0, NULL, NULL }
+--- a/common/xfpm-config.h
++++ b/common/xfpm-config.h
+@@ -72,6 +72,8 @@
+ #define DEFAULT_PRESENTATION_MODE FALSE
+ #define HEARTBEAT_COMMAND "heartbeat-command"
+ #define DEFAULT_HEARTBEAT_COMMAND NULL
++#define PRE_BLANK_COMMAND "pre-blank-command"
++#define DEFAULT_PRE_BLANK_COMMAND ""
+ #define SHOW_TRAY_ICON "show-tray-icon"
+ #define DEFAULT_SHOW_TRAY_ICON FALSE
+ 
 --- a/settings/xfpm-settings.c
 +++ b/settings/xfpm-settings.c
 @@ -422,6 +422,9 @@
@@ -66,6 +77,74 @@
    if (can_shutdown)
    {
      gtk_list_store_append (list_store, &iter);
+@@ -803,6 +812,7 @@
+   GtkWidget *critical_level;
+   GtkWidget *lock;
+   GtkWidget *dpms;
++  GtkWidget *pre_blank_command;
+ 
+   /*
+    * Battery critical
+@@ -877,6 +887,11 @@
+   gtk_switch_set_state (GTK_SWITCH (dpms), DEFAULT_DPMS_ENABLED);
+   xfconf_g_property_bind (channel, XFPM_PROPERTIES_PREFIX DPMS_ENABLED, G_TYPE_BOOLEAN, dpms, "active");
+   g_signal_connect (dpms, "state-set", G_CALLBACK (dpms_toggled_cb), channel);
++
++  pre_blank_command = GTK_WIDGET (gtk_builder_get_object (xml, "pre-blank-command-entry"));
++  gtk_widget_set_tooltip_text (pre_blank_command, _("Runs while the screen is still on, immediately before power-manager-driven blanking or idle sleep blanking. Leave empty to disable."));
++  xfconf_g_property_bind (channel, XFPM_PROPERTIES_PREFIX PRE_BLANK_COMMAND,
++                          G_TYPE_STRING, pre_blank_command, "text");
+ }
+ 
+ /* Call gtk_tree_iter_free when done with the tree iter */
+--- a/data/interfaces/xfpm-settings.ui
++++ b/data/interfaces/xfpm-settings.ui
+@@ -1380,6 +1380,45 @@
+                       </packing>
+                     </child>
+                     <child>
++                      <object class="GtkGrid" id="pre-blank-command-grid">
++                        <property name="visible">True</property>
++                        <property name="can_focus">False</property>
++                        <property name="margin_top">6</property>
++                        <property name="row_spacing">6</property>
++                        <property name="column_spacing">12</property>
++                        <child>
++                          <object class="GtkLabel" id="pre-blank-command-label">
++                            <property name="visible">True</property>
++                            <property name="can_focus">False</property>
++                            <property name="label" translatable="yes">Command to run before blanking</property>
++                            <property name="xalign">0</property>
++                          </object>
++                          <packing>
++                            <property name="left_attach">0</property>
++                            <property name="top_attach">0</property>
++                          </packing>
++                        </child>
++                        <child>
++                          <object class="GtkEntry" id="pre-blank-command-entry">
++                            <property name="visible">True</property>
++                            <property name="can_focus">True</property>
++                            <property name="hexpand">True</property>
++                            <property name="placeholder_text" translatable="yes">Leave empty to disable</property>
++                            <property name="tooltip_text" translatable="yes">Runs while the screen is still on, immediately before power-manager-driven blanking or idle sleep blanking</property>
++                          </object>
++                          <packing>
++                            <property name="left_attach">1</property>
++                            <property name="top_attach">0</property>
++                          </packing>
++                        </child>
++                      </object>
++                      <packing>
++                        <property name="expand">False</property>
++                        <property name="fill">True</property>
++                        <property name="position">2</property>
++                      </packing>
++                    </child>
++                    <child>
+                       <object class="GtkStack" id="display-stack">
+                         <property name="visible">True</property>
+                         <property name="can_focus">False</property>
 --- a/src/xfpm-manager.c
 +++ b/src/xfpm-manager.c
 @@ -225,6 +225,9 @@
@@ -185,7 +264,15 @@
    if (manager == NULL)
 --- a/src/xfpm-xfconf.c
 +++ b/src/xfpm-xfconf.c
-@@ -487,7 +487,7 @@
+@@ -82,6 +82,7 @@
+   PROP_LOGIND_HANDLE_HIBERNATE_KEY,
+   PROP_LOGIND_HANDLE_LID_SWITCH,
+   PROP_HEARTBEAT_COMMAND,
++  PROP_PRE_BLANK_COMMAND,
+ 
+   PROP_PROFILE_ON_AC,
+   PROP_PROFILE_ON_BATTERY,
+@@ -487,7 +488,7 @@
                                     g_param_spec_uint (INACTIVITY_SLEEP_MODE_ON_BATTERY,
                                                        NULL, NULL,
                                                        XFPM_DO_SUSPEND,
@@ -194,7 +281,7 @@
                                                        DEFAULT_INACTIVITY_SLEEP_MODE_ON_BATTERY,
                                                        G_PARAM_READWRITE));
  
-@@ -499,7 +499,7 @@
+@@ -499,7 +500,7 @@
                                     g_param_spec_uint (INACTIVITY_SLEEP_MODE_ON_AC,
                                                        NULL, NULL,
                                                        XFPM_DO_SUSPEND,
@@ -203,3 +290,20 @@
                                                        DEFAULT_INACTIVITY_SLEEP_MODE_ON_AC,
                                                        G_PARAM_READWRITE));
  
+@@ -610,6 +611,16 @@
+                                                         G_PARAM_READWRITE));
+ 
+   /**
++   * XfpmXfconf::pre-blank-command
++   **/
++  g_object_class_install_property (object_class,
++                                   PROP_PRE_BLANK_COMMAND,
++                                   g_param_spec_string (PRE_BLANK_COMMAND,
++                                                        NULL, NULL,
++                                                        DEFAULT_PRE_BLANK_COMMAND,
++                                                        G_PARAM_READWRITE));
++
++  /**
+    * XfpmXfconf::show-panel-label
+    **/
+   g_object_class_install_property (object_class,
