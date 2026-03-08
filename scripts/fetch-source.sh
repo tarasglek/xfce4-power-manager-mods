@@ -13,8 +13,8 @@ if [ ! -f /etc/apt/sources.list.d/ubuntu.sources ] && ! grep -Rq '^deb-src ' /et
   exit 1
 fi
 
-apt-get update
-apt-get source "${PKG}=${VERSION}"
+apt-get update >&2
+apt-get source "${PKG}=${VERSION}" >&2
 
 DIR=$(find . -maxdepth 1 -type d -name "${PKG}-*" | sort | head -n1)
 if [ -z "$DIR" ]; then
