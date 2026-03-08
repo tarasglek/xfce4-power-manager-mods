@@ -7,6 +7,7 @@ DEST=${3:-/work/src}
 
 mkdir -p "$DEST"
 cd "$DEST"
+rm -rf "${PKG}-*" "${PKG}_*"
 
 if [ ! -f /etc/apt/sources.list.d/ubuntu.sources ] && ! grep -Rq '^deb-src ' /etc/apt /etc/apt/sources.list.d 2>/dev/null; then
   echo "ERROR: No deb-src entries available in container apt sources." >&2

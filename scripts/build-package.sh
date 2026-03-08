@@ -17,11 +17,20 @@ cd "$SOURCE_DIR"
 apt-get build-dep -y "$PKG"
 
 if compgen -G "$PATCH_ROOT/*.patch" > /dev/null; then
+  mkdir -p debian/patches
+  : > debian/patches/series
   for patch in "$PATCH_ROOT"/*.patch; do
-    echo "Applying patch: $patch"
-    patch -p1 < "$patch"
+    base=$(basename "$patch")
+    echo "Registering patch: $base"
+    cp "$patch" "debian/patches/$base"
+    echo "$base" >> debian/patches/series
   done
+  quilt push -a
 fi
+
+export DEBEMAIL="taras@local"
+export DEBFULLNAME="Taras"
+dch --newversion "${VERSION}+taras1" --distribution "questing" "Add Taras suspend-then-hibernate patch"
 
 dpkg-buildpackage -us -uc
 
