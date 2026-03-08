@@ -88,7 +88,20 @@
  
 --- a/src/xfpm-power.c
 +++ b/src/xfpm-power.c
-@@ -377,6 +377,23 @@
+@@ -51,6 +51,12 @@
+ #include <gdk/gdkx.h>
+ #endif
+ 
++#ifndef TARAS_BUILD_STAMP
++#define TARAS_BUILD_STAMP "unknown-build"
++#endif
++
++#define TARAS_VERSION_PREFIX "Taras-" TARAS_BUILD_STAMP
++
+ static void
+ xfpm_power_finalize (GObject *object);
+ 
+@@ -377,6 +383,23 @@
      if (error != NULL && xfpm_suspend_try_action (XFPM_HYBRID_SLEEP))
        g_clear_error (&error);
    }
@@ -98,7 +111,7 @@
 +    gint status = 0;
 +
 +    command = g_strdup ("systemctl suspend-then-hibernate");
-+    g_message ("Taras version: executing systemctl suspend-then-hibernate");
++    g_message ("Taras version: %s executing systemctl suspend-then-hibernate", TARAS_VERSION_PREFIX);
 +
 +    if (!g_spawn_command_line_sync (command, NULL, NULL, &status, &error)
 +        || !g_spawn_check_wait_status (status, &error))
@@ -112,7 +125,7 @@
    else
    {
      g_warn_if_reached ();
-@@ -670,6 +687,8 @@
+@@ -670,6 +693,8 @@
      xfpm_power_sleep (power, "Hibernate", TRUE);
    else if (req == XFPM_DO_HYBRID_SLEEP)
      xfpm_power_sleep (power, "HybridSleep", TRUE);
@@ -121,7 +134,7 @@
    else if (req == XFPM_DO_SHUTDOWN)
      g_signal_emit (G_OBJECT (power), signals[SHUTDOWN], 0);
    else
-@@ -1280,6 +1299,13 @@
+@@ -1280,6 +1305,13 @@
    xfpm_power_sleep (power, "HybridSleep", force);
  }
  
@@ -149,11 +162,44 @@
  gboolean
 --- a/src/xfpm-main.c
 +++ b/src/xfpm-main.c
-@@ -176,6 +176,7 @@
+@@ -37,6 +37,12 @@
+ #include <gdk/gdkx.h>
+ #endif
+ 
++#ifndef TARAS_BUILD_STAMP
++#define TARAS_BUILD_STAMP "unknown-build"
++#endif
++
++#define TARAS_VERSION_PREFIX "Taras-" TARAS_BUILD_STAMP
++
+ static void G_GNUC_NORETURN
+ show_version (void)
+ {
+@@ -176,6 +182,7 @@
    GError *error = NULL;
  
    XFPM_DEBUG ("Starting the power manager");
-+  g_message ("Taras version: xfce4-power-manager starting");
++  g_message ("Taras version: %s xfce4-power-manager starting", TARAS_VERSION_PREFIX);
  
    manager = xfpm_manager_new (bus, client_id);
    if (manager == NULL)
+--- a/src/xfpm-xfconf.c
++++ b/src/xfpm-xfconf.c
+@@ -487,7 +487,7 @@
+                                    g_param_spec_uint (INACTIVITY_SLEEP_MODE_ON_BATTERY,
+                                                       NULL, NULL,
+                                                       XFPM_DO_SUSPEND,
+-                                                      XFPM_DO_HIBERNATE,
++                                                      XFPM_DO_SUSPEND_THEN_HIBERNATE,
+                                                       DEFAULT_INACTIVITY_SLEEP_MODE_ON_BATTERY,
+                                                       G_PARAM_READWRITE));
+ 
+@@ -499,7 +499,7 @@
+                                    g_param_spec_uint (INACTIVITY_SLEEP_MODE_ON_AC,
+                                                       NULL, NULL,
+                                                       XFPM_DO_SUSPEND,
+-                                                      XFPM_DO_HIBERNATE,
++                                                      XFPM_DO_SUSPEND_THEN_HIBERNATE,
+                                                       DEFAULT_INACTIVITY_SLEEP_MODE_ON_AC,
+                                                       G_PARAM_READWRITE));
+ 

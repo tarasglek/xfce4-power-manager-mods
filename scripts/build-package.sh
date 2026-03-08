@@ -30,6 +30,8 @@ fi
 
 export DEBEMAIL="taras@local"
 export DEBFULLNAME="Taras"
+export TARAS_BUILD_STAMP=${TARAS_BUILD_STAMP:-unknown-build}
+export DEB_CPPFLAGS_MAINT_APPEND="-DTARAS_BUILD_STAMP=\\\"${TARAS_BUILD_STAMP}\\\""
 dch --newversion "${VERSION}+taras1" --distribution "questing" "Add Taras suspend-then-hibernate patch"
 
 dpkg-buildpackage -us -uc

@@ -9,10 +9,12 @@ VERSION=${2:-4.20.0-1}
 docker build -t "$IMAGE" "$ROOT"
 HOST_UID=$(id -u)
 HOST_GID=$(id -g)
+TARAS_BUILD_STAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 docker run --rm \
   -e HOST_UID="$HOST_UID" \
   -e HOST_GID="$HOST_GID" \
+  -e TARAS_BUILD_STAMP="$TARAS_BUILD_STAMP" \
   -v "$ROOT":/work \
   -w /work \
   "$IMAGE" \
