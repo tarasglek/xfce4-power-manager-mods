@@ -1,0 +1,159 @@
+--- a/common/xfpm-enum-glib.h
++++ b/common/xfpm-enum-glib.h
+@@ -45,6 +45,7 @@
+   XFPM_ASK,
+   XFPM_DO_SHUTDOWN,
+   XFPM_DO_HYBRID_SLEEP,
++  XFPM_DO_SUSPEND_THEN_HIBERNATE,
+   N_XFPM_SHUTDOWN_REQUESTS
+ } XfpmShutdownRequest;
+ 
+@@ -56,6 +57,7 @@
+   LID_TRIGGER_LOCK_SCREEN,
+   LID_TRIGGER_NOTHING,
+   LID_TRIGGER_HYBRID_SLEEP,
++  LID_TRIGGER_SUSPEND_THEN_HIBERNATE,
+   LID_TRIGGER_SHUTDOWN,
+   N_LID_TRIGGERS
+ } XfpmLidTriggerAction;
+--- a/common/xfpm-enum-types.c
++++ b/common/xfpm-enum-types.c
+@@ -34,6 +34,7 @@
+ 	{ XFPM_ASK, "XFPM_ASK", "xfpm-ask" },
+ 	{ XFPM_DO_SHUTDOWN, "XFPM_DO_SHUTDOWN", "xfpm-do-shutdown" },
+ 	{ XFPM_DO_HYBRID_SLEEP, "XFPM_DO_HYBRID_SLEEP", "xfpm-do-hybrid-sleep" },
++	{ XFPM_DO_SUSPEND_THEN_HIBERNATE, "XFPM_DO_SUSPEND_THEN_HIBERNATE", "xfpm-do-suspend-then-hibernate" },
+ 	{ N_XFPM_SHUTDOWN_REQUESTS, "N_XFPM_SHUTDOWN_REQUESTS", "n-xfpm-shutdown-requests" },
+ 	{ 0, NULL, NULL }
+ 	};
+@@ -53,6 +54,7 @@
+ 	{ LID_TRIGGER_LOCK_SCREEN, "LID_TRIGGER_LOCK_SCREEN", "lid-trigger-lock-screen" },
+ 	{ LID_TRIGGER_NOTHING, "LID_TRIGGER_NOTHING", "lid-trigger-nothing" },
+ 	{ LID_TRIGGER_HYBRID_SLEEP, "LID_TRIGGER_HYBRID_SLEEP", "lid-trigger-hybrid-sleep" },
++	{ LID_TRIGGER_SUSPEND_THEN_HIBERNATE, "LID_TRIGGER_SUSPEND_THEN_HIBERNATE", "lid-trigger-suspend-then-hibernate" },
+ 	{ LID_TRIGGER_SHUTDOWN, "LID_TRIGGER_SHUTDOWN", "lid-trigger-shutdown" },
+ 	{ N_LID_TRIGGERS, "N_LID_TRIGGERS", "n-lid-triggers" },
+ 	{ 0, NULL, NULL }
+--- a/settings/xfpm-settings.c
++++ b/settings/xfpm-settings.c
+@@ -422,6 +422,9 @@
+     gtk_widget_set_tooltip_text (inact_action, _("Hybrid sleep operation not supported"));
+   }
+ 
++  gtk_list_store_append (list_store, &iter);
++  gtk_list_store_set (list_store, &iter, 0, _("Suspend then Hibernate"), 1, XFPM_DO_SUSPEND_THEN_HIBERNATE, -1);
++
+   property = on_ac ? XFPM_PROPERTIES_PREFIX INACTIVITY_SLEEP_MODE_ON_AC : XFPM_PROPERTIES_PREFIX INACTIVITY_SLEEP_MODE_ON_BATTERY;
+   default_val = on_ac ? DEFAULT_INACTIVITY_SLEEP_MODE_ON_AC : DEFAULT_INACTIVITY_SLEEP_MODE_ON_BATTERY;
+   gtk_combo_box_set_active (GTK_COMBO_BOX (inact_action), 0);
+@@ -527,6 +530,9 @@
+     }
+ 
+     gtk_list_store_append (list_store, &iter);
++    gtk_list_store_set (list_store, &iter, 0, _("Suspend then Hibernate"), 1, LID_TRIGGER_SUSPEND_THEN_HIBERNATE, -1);
++
++    gtk_list_store_append (list_store, &iter);
+     gtk_list_store_set (list_store, &iter, 0, _("Shutdown"), 1, LID_TRIGGER_SHUTDOWN, -1);
+ 
+     property = on_ac ? XFPM_PROPERTIES_PREFIX LID_ACTION_ON_AC : XFPM_PROPERTIES_PREFIX LID_ACTION_ON_BATTERY;
+@@ -663,6 +669,9 @@
+     gtk_list_store_set (list_store, &iter, 0, _("Hybrid Sleep"), 1, XFPM_DO_HYBRID_SLEEP, -1);
+   }
+ 
++  gtk_list_store_append (list_store, &iter);
++  gtk_list_store_set (list_store, &iter, 0, _("Suspend then Hibernate"), 1, XFPM_DO_SUSPEND_THEN_HIBERNATE, -1);
++
+   if (can_shutdown)
+   {
+     gtk_list_store_append (list_store, &iter);
+--- a/src/xfpm-manager.c
++++ b/src/xfpm-manager.c
+@@ -225,6 +225,9 @@
+     case XFPM_DO_HYBRID_SLEEP:
+       xfpm_power_hybrid_sleep (manager->priv->power, force);
+       break;
++    case XFPM_DO_SUSPEND_THEN_HIBERNATE:
++      xfpm_power_suspend_then_hibernate (manager->priv->power, force);
++      break;
+     case XFPM_DO_SHUTDOWN:
+       xfpm_manager_shutdown (manager);
+       break;
+@@ -369,6 +372,7 @@
+         case LID_TRIGGER_SUSPEND: request = XFPM_DO_SUSPEND; break;
+         case LID_TRIGGER_HIBERNATE: request = XFPM_DO_HIBERNATE; break;
+         case LID_TRIGGER_HYBRID_SLEEP: request = XFPM_DO_HYBRID_SLEEP; break;
++        case LID_TRIGGER_SUSPEND_THEN_HIBERNATE: request = XFPM_DO_SUSPEND_THEN_HIBERNATE; break;
+         default: g_warn_if_reached (); break;
+       }
+ 
+--- a/src/xfpm-power.c
++++ b/src/xfpm-power.c
+@@ -377,6 +377,23 @@
+     if (error != NULL && xfpm_suspend_try_action (XFPM_HYBRID_SLEEP))
+       g_clear_error (&error);
+   }
++  else if (g_strcmp0 (sleep_time, "SuspendThenHibernate") == 0)
++  {
++    gchar *command = NULL;
++    gint status = 0;
++
++    command = g_strdup ("systemctl suspend-then-hibernate");
++    g_message ("Taras version: executing systemctl suspend-then-hibernate");
++
++    if (!g_spawn_command_line_sync (command, NULL, NULL, &status, &error)
++        || !g_spawn_check_wait_status (status, &error))
++    {
++      g_warning ("Failed to execute suspend-then-hibernate command: %s", error->message);
++    }
++
++    g_free (command);
++  }
++
+   else
+   {
+     g_warn_if_reached ();
+@@ -670,6 +687,8 @@
+     xfpm_power_sleep (power, "Hibernate", TRUE);
+   else if (req == XFPM_DO_HYBRID_SLEEP)
+     xfpm_power_sleep (power, "HybridSleep", TRUE);
++  else if (req == XFPM_DO_SUSPEND_THEN_HIBERNATE)
++    xfpm_power_sleep (power, "SuspendThenHibernate", TRUE);
+   else if (req == XFPM_DO_SHUTDOWN)
+     g_signal_emit (G_OBJECT (power), signals[SHUTDOWN], 0);
+   else
+@@ -1280,6 +1299,13 @@
+   xfpm_power_sleep (power, "HybridSleep", force);
+ }
+ 
++void
++xfpm_power_suspend_then_hibernate (XfpmPower *power,
++                                   gboolean force)
++{
++  xfpm_power_sleep (power, "SuspendThenHibernate", force);
++}
++
+ gboolean
+ xfpm_power_has_battery (XfpmPower *power)
+ {
+--- a/src/xfpm-power.h
++++ b/src/xfpm-power.h
+@@ -70,6 +70,9 @@
+ void
+ xfpm_power_hybrid_sleep (XfpmPower *power,
+                          gboolean force);
++void
++xfpm_power_suspend_then_hibernate (XfpmPower *power,
++                                   gboolean force);
+ gboolean
+ xfpm_power_has_battery (XfpmPower *power);
+ gboolean
+--- a/src/xfpm-main.c
++++ b/src/xfpm-main.c
+@@ -176,6 +176,7 @@
+   GError *error = NULL;
+ 
+   XFPM_DEBUG ("Starting the power manager");
++  g_message ("Taras version: xfce4-power-manager starting");
+ 
+   manager = xfpm_manager_new (bus, client_id);
+   if (manager == NULL)
