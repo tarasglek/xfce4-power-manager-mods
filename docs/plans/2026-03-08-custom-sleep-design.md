@@ -98,6 +98,10 @@ The plan repo should document/build:
 - package build step
 - output location
 
+Also fix the current Docker-host ownership issue:
+- `src/` is currently created as `root` on the host
+- adjust the container/run strategy so generated source/build artifacts are writable by the host user, or add a documented cleanup step
+
 ---
 
 ## Files this repo should contain
