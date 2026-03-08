@@ -34,6 +34,13 @@ if compgen -G "$PATCH_ROOT/*.patch" > /dev/null; then
   fi
 fi
 
+if [ -f data/interfaces/xfpm-settings.ui ]; then
+  echo "Regenerating data/interfaces/xfpm-settings_ui.h"
+  xdt-csource --static --strip-comments --strip-content \
+    --name=xfpm_settings_ui \
+    data/interfaces/xfpm-settings.ui > data/interfaces/xfpm-settings_ui.h
+fi
+
 export DEBEMAIL="taras@local"
 export DEBFULLNAME="Taras"
 export TARAS_BUILD_STAMP=${TARAS_BUILD_STAMP:-unknown-build}
